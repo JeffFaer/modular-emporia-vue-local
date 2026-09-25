@@ -1,0 +1,174 @@
+defaults:
+  leg_1: Phase A
+  leg_2: Phase B
+  xtra: Balance
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+    version: recommended
+
+external_components:
+  - source: github://emporia-vue-local/esphome@dev
+    components:
+      - emporia_vue
+
+time:
+  - platform: homeassistant
+
+logger:
+  logs:
+    # by default, every reading will be printed to the UART, which is very slow
+    # This will disable printing the readings but keep other helpful messages
+    sensor: INFO
+
+preferences:
+  # avoid wearing out the flash lifespan with rapidly-updating sensor data!
+  # please also make sure `restore: false` is set on all `platform: total_daily_energy` sensors below.
+  flash_write_interval: "48h"
+
+wifi:
+  on_connect:
+    - light.turn_on: wifi_led
+  on_disconnect:
+    - light.turn_off: wifi_led
+
+light:
+  - platform: status_led
+    id: wifi_led
+    pin:
+      number: 2
+      ignore_strapping_warning: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+  - platform: status_led
+    id: ethernet_led
+    pin: 4
+    restore_mode: ALWAYS_OFF
+
+i2c:
+  sda:
+    number: 5
+    ignore_strapping_warning: true
+  scl: 18
+  scan: false
+  frequency: 400kHz
+  timeout: 1ms
+  id: i2c_a
+
+.filters:
+  # these are called references in YAML. They allow you to reuse
+  # this configuration in each sensor, while only defining it once
+  # you can adjust them here, split them up differently, even copy some inline…
+  - &throttle_avg
+    # average all raw readings together over a 5 second span before publishing
+    throttle_average: 5s
+  - &throttle_time
+    # only send the most recent measurement every 60 seconds
+    throttle: 60s
+  - &neg
+    # invert and filter out any values below 0.
+    lambda: 'return max(-x, 0.0f);'
+  - &pos
+    # filter out any values below 0.
+    lambda: 'return max(x, 0.0f);'
+  - &abs
+    # take the absolute value of the value
+    lambda: 'return abs(x);'
+
+mapping:
+  - id: ct_clamps
+    from: int
+    to: sensor::Sensor
+    entries:
+      9999: total_power
+
+sensor:
+  - platform: emporia_vue
+    id: vue
+    variant: vue3
+    i2c_id: i2c_a
+    phases:
+      - id: phase_a  # Verify that this specific phase/leg is connected to correct input wire color on device listed below
+        input: BLACK # Vue device wire color
+        calibration: 0.01925 # a starting point, may need adjusted to ensure accuracy!
+        # To calculate new calibration value use the formula <in-use calibration value> * <accurate voltage> / <reporting voltage>
+        voltage:
+          name: "${leg_1} Voltage"
+          filters: [*throttle_avg, *pos]
+        frequency:
+          name: "${leg_1} Frequency"
+          filters: [*throttle_avg, *pos]
+      - id: phase_b  # see notes above
+        input: RED
+        calibration: 0.01925
+        voltage:
+          name: "${leg_2} Voltage"
+          filters: [*throttle_avg, *pos]
+        phase_angle:
+          name: "${leg_2} Phase Angle"
+          filters: [*throttle_avg, *pos]
+
+    ct_clamps:
+      # These non-throttled power sensors are used for accurately calculating energy.
+      # Recommend not to specify a `name` for any of the power sensors here — only the `id`!
+      # This leaves them internal to ESPHome locally; post-processed data is sent to HA below.
+      - phase_id: phase_a
+        input: "A"  # Verify the CT going to these devices input also matches the phase/leg
+        power:
+          id: phase_a_power
+          device_class: power
+          filters: [*pos]
+      - phase_id: phase_b
+        input: "B"
+        power:
+          id: phase_b_power
+          device_class: power
+          filters: [*pos]
+    on_update:
+      then:
+        - component.update: total_power
+        #- component.update: balance_power
+
+  # these `copy` sensors filter and send the power state to HA
+  - { platform: copy, name: "${leg_1} Power", source_id: phase_a_power, filters: *throttle_avg }
+  - { platform: copy, name: "${leg_2} Power", source_id: phase_b_power, filters: *throttle_avg }
+  - { platform: copy, name: "Total Power", source_id: total_power, filters: *throttle_avg }
+  - { platform: copy, name: "${xtra} Power", source_id: balance_power, filters: *throttle_avg }
+
+  - platform: template
+    id: total_power
+    lambda: return id(phase_a_power).state + id(phase_b_power).state;
+    update_interval: never   # will be updated after all power sensors update via on_update trigger
+    device_class: power
+    state_class: measurement
+    unit_of_measurement: "W"
+  - platform: total_daily_energy
+    name: "Total Daily Energy"
+    power_id: total_power
+    accuracy_decimals: 0
+    restore: false
+    filters: *throttle_time
+
+  - platform: template
+    id: balance_power
+    lambda: !lambda |-
+      float balance = id(total_power).state;
+      for (int i = 1; i <= 16; i++) {
+        auto sensor = id(ct_clamps).get(i);
+        if (sensor != nullptr) {
+          balance -= sensor->state;
+        }
+      }
+      return max(0.0f, balance);
+    update_interval: never   # still happens, but via `on_update` trigger (*after* all power sensors update)
+    device_class: power
+    state_class: measurement
+    unit_of_measurement: "W"
+  - platform: total_daily_energy
+    name: "${xtra} Daily Energy"
+    power_id: balance_power
+    accuracy_decimals: 0
+    restore: false
+    filters: *throttle_time

@@ -1,0 +1,52 @@
+defaults:
+  # Required:
+  #  - input [0-16]
+  #  - phase [phase_a, phase_b]
+  name: "Cir ${id}"
+  multiply: 1
+
+.filters:
+  # these are called references in YAML. They allow you to reuse
+  # this configuration in each sensor, while only defining it once
+  # you can adjust them here, split them up differently, even copy some inline…
+  - &throttle_avg
+    # average all raw readings together over a 5 second span before publishing
+    throttle_average: 5s
+  - &throttle_time
+    # only send the most recent measurement every 60 seconds
+    throttle: 60s
+  - &neg
+    # invert and filter out any values below 0.
+    lambda: 'return max(-x, 0.0f);'
+  - &pos
+    # filter out any values below 0.
+    lambda: 'return max(x, 0.0f);'
+
+mapping:
+  - id: !extend ct_clamps
+    entries:
+      ${input}: cir${input}
+
+sensor:
+  - id: !extend vue
+
+    ct_clamps:
+      # Pay close attention to set the `phase_id` for each breaker by matching it to the phase/leg it connects to in the panel
+      - input: "${input}"
+        phase_id: ${phase}
+        power:
+          id: cir${input}
+          filters:
+            - *pos
+            - multiply: ${multiply}
+
+  - platform: copy
+    name: "${name} Power"
+    source_id: cir${input}
+    filters: *throttle_avg
+  - platform: total_daily_energy
+    name:  "${name} Daily Energy"
+    power_id:  cir${input}
+    accuracy_decimals: 0
+    restore: false
+    filters: *throttle_time
