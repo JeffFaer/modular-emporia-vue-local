@@ -1,6 +1,8 @@
 defaults:
   leg_1: Phase A
+  leg_1_mul: 1
   leg_2: Phase B
+  leg_2_mul: 1
   xtra: Balance
 
 esp32:
@@ -19,6 +21,7 @@ time:
 
 logger:
   logs:
+    mapping: NONE
     # by default, every reading will be printed to the UART, which is very slow
     # This will disable printing the readings but keep other helpful messages
     sensor: INFO
@@ -67,9 +70,6 @@ i2c:
   - &throttle_time
     # only send the most recent measurement every 60 seconds
     throttle: 60s
-  - &neg
-    # invert and filter out any values below 0.
-    lambda: 'return max(-x, 0.0f);'
   - &pos
     # filter out any values below 0.
     lambda: 'return max(x, 0.0f);'
@@ -115,21 +115,25 @@ sensor:
       # Recommend not to specify a `name` for any of the power sensors here — only the `id`!
       # This leaves them internal to ESPHome locally; post-processed data is sent to HA below.
       - phase_id: phase_a
-        input: "A"  # Verify the CT going to these devices input also matches the phase/leg
+        input: "A"
         power:
           id: phase_a_power
           device_class: power
-          filters: [*pos]
+          filters:
+            - multiply: ${leg_1_mul}
+            - *pos
       - phase_id: phase_b
         input: "B"
         power:
           id: phase_b_power
           device_class: power
-          filters: [*pos]
+          filters:
+            - multiply: ${leg_2_mul}
+            - *pos
     on_update:
       then:
         - component.update: total_power
-        #- component.update: balance_power
+        - component.update: balance_power
 
   # these `copy` sensors filter and send the power state to HA
   - { platform: copy, name: "${leg_1} Power", source_id: phase_a_power, filters: *throttle_avg }

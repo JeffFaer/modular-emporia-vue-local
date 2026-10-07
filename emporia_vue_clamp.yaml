@@ -1,6 +1,6 @@
 defaults:
   # Required:
-  #  - input [0-16]
+  #  - input [1-16]
   #  - phase [phase_a, phase_b]
   name: "Cir ${id}"
   multiply: 1
@@ -15,9 +15,6 @@ defaults:
   - &throttle_time
     # only send the most recent measurement every 60 seconds
     throttle: 60s
-  - &neg
-    # invert and filter out any values below 0.
-    lambda: 'return max(-x, 0.0f);'
   - &pos
     # filter out any values below 0.
     lambda: 'return max(x, 0.0f);'
@@ -37,8 +34,8 @@ sensor:
         power:
           id: cir${input}
           filters:
-            - *pos
             - multiply: ${multiply}
+            - *pos
 
   - platform: copy
     name: "${name} Power"
