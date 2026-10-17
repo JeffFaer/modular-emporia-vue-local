@@ -1,0 +1,64 @@
+defaults:
+  # Required:
+  #  - input1 [1-16]
+  #  - input2 [1-16]
+  phase1: phase_a
+  phase2: ${ "phase_b" if phase1 == "phase_a" else "phase_a" }
+  name: "Cir ${input1}&${input2}"
+  multiply1: 1
+  multiply2: 1
+  name1: "${name}#1"
+  name2: "${name}#2"
+
+packages:
+  cir_${input1}: !include
+    file: ./emporia_vue_clamp.yaml
+    vars:
+      input: ${input1}
+      phase: ${phase1}
+      name: ${name1}
+      multiply: ${multiply1}
+  cir_${input2}: !include
+    file: ./emporia_vue_clamp.yaml
+    vars:
+      input: ${input2}
+      phase: ${phase2}
+      name: ${name2}
+      multiply: ${multiply2}
+
+.filters:
+  # these are called references in YAML. They allow you to reuse
+  # this configuration in each sensor, while only defining it once
+  # you can adjust them here, split them up differently, even copy some inline…
+  - &throttle_avg
+    # average all raw readings together over a 5 second span before publishing
+    throttle_average: 5s
+  - &throttle_time
+    # only send the most recent measurement every 60 seconds
+    throttle: 60s
+
+
+sensor:
+  - id: !remove cir${input1}_power
+  - id: !remove cir${input1}_energy
+  - id: !remove cir${input2}_power
+  - id: !remove cir${input2}_energy
+
+  - platform: template
+    id: cir_${input1}_${input2}_power
+    lambda: return id(cir${input1}).state + id(cir${input2}).state;
+    device_class: power
+    state_class: measurement
+    unit_of_measurement: "W"
+
+  - platform: copy
+    source_id: cir_${input1}_${input2}_power
+    name: "${name} Power"
+    filters: *throttle_avg
+
+  - platform: total_daily_energy
+    name:  "${name} Daily Energy"
+    power_id:  cir_${input1}_${input2}_power
+    accuracy_decimals: 0
+    restore: false
+    filters: *throttle_time

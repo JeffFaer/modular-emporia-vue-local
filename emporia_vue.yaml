@@ -1,8 +1,8 @@
 defaults:
-  leg_1: Phase A
-  leg_1_mul: 1
-  leg_2: Phase B
-  leg_2_mul: 1
+  leg1: Phase A
+  leg1_mul: 1
+  leg2: Phase B
+  leg2_mul: 1
   xtra: Balance
 
 esp32:
@@ -95,19 +95,19 @@ sensor:
         calibration: 0.01925 # a starting point, may need adjusted to ensure accuracy!
         # To calculate new calibration value use the formula <in-use calibration value> * <accurate voltage> / <reporting voltage>
         voltage:
-          name: "${leg_1} Voltage"
+          name: "${leg1} Voltage"
           filters: [*throttle_avg, *pos]
         frequency:
-          name: "${leg_1} Frequency"
+          name: "${leg1} Frequency"
           filters: [*throttle_avg, *pos]
       - id: phase_b  # see notes above
         input: RED
         calibration: 0.01925
         voltage:
-          name: "${leg_2} Voltage"
+          name: "${leg2} Voltage"
           filters: [*throttle_avg, *pos]
         phase_angle:
-          name: "${leg_2} Phase Angle"
+          name: "${leg2} Phase Angle"
           filters: [*throttle_avg, *pos]
 
     ct_clamps:
@@ -120,7 +120,7 @@ sensor:
           id: phase_a_power
           device_class: power
           filters:
-            - multiply: ${leg_1_mul}
+            - multiply: ${leg1_mul}
             - *pos
       - phase_id: phase_b
         input: "B"
@@ -128,7 +128,7 @@ sensor:
           id: phase_b_power
           device_class: power
           filters:
-            - multiply: ${leg_2_mul}
+            - multiply: ${leg2_mul}
             - *pos
     on_update:
       then:
@@ -136,8 +136,8 @@ sensor:
         - component.update: balance_power
 
   # these `copy` sensors filter and send the power state to HA
-  - { platform: copy, name: "${leg_1} Power", source_id: phase_a_power, filters: *throttle_avg }
-  - { platform: copy, name: "${leg_2} Power", source_id: phase_b_power, filters: *throttle_avg }
+  - { platform: copy, name: "${leg1} Power", source_id: phase_a_power, filters: *throttle_avg }
+  - { platform: copy, name: "${leg2} Power", source_id: phase_b_power, filters: *throttle_avg }
   - { platform: copy, name: "Total Power", source_id: total_power, filters: *throttle_avg }
   - { platform: copy, name: "${xtra} Power", source_id: balance_power, filters: *throttle_avg }
 

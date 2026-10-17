@@ -2,7 +2,7 @@ defaults:
   # Required:
   #  - input [1-16]
   #  - phase [phase_a, phase_b]
-  name: "Cir ${id}"
+  name: "Cir ${input}"
   multiply: 1
 
 .filters:
@@ -38,10 +38,12 @@ sensor:
             - *pos
 
   - platform: copy
+    id: cir${input}_power
     name: "${name} Power"
     source_id: cir${input}
     filters: *throttle_avg
   - platform: total_daily_energy
+    id: cir${input}_energy
     name:  "${name} Daily Energy"
     power_id:  cir${input}
     accuracy_decimals: 0
