@@ -34,7 +34,7 @@ sensor:
         power:
           id: cir${input}
           filters:
-            - multiply: ${multiply}
+            - multiply: ${ -1 * multiply }
             - *pos
 
   - platform: copy
