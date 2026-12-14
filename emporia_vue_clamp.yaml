@@ -19,10 +19,16 @@ defaults:
     # filter out any values below 0.
     lambda: 'return max(x, 0.0f);'
 
+esphome:
+  devices:
+    - id: cir${input}
+      name: "${name}"
+      relation: child
+
 mapping:
   - id: !extend ct_clamps
     entries:
-      ${input}: cir${input}
+      ${input}: raw_cir${input}_power
 
 sensor:
   - id: !extend vue
@@ -32,20 +38,22 @@ sensor:
       - input: "${input}"
         phase_id: ${phase}
         power:
-          id: cir${input}
+          id: raw_cir${input}_power
           filters:
             - multiply: ${ -1 * multiply }
             - *pos
 
   - platform: copy
     id: cir${input}_power
-    name: "${name} Power"
-    source_id: cir${input}
+    name: "Power"
+    source_id: raw_cir${input}_power
     filters: *throttle_avg
+    device_id: cir${input}
   - platform: total_daily_energy
     id: cir${input}_energy
-    name:  "${name} Daily Energy"
-    power_id:  cir${input}
+    name:  "Daily Energy"
+    power_id:  raw_cir${input}_power
     accuracy_decimals: 0
     restore: false
     filters: *throttle_time
+    device_id: cir${input}

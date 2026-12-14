@@ -37,6 +37,13 @@ packages:
     # only send the most recent measurement every 60 seconds
     throttle: 60s
 
+esphome:
+  devices:
+    - id: !remove cir${input1}
+    - id: !remove cir${input2}
+    - id: cir_${input1}_${input2}
+      name: "${name}"
+      relation: child
 
 sensor:
   - id: !remove cir${input1}_power
@@ -46,19 +53,21 @@ sensor:
 
   - platform: template
     id: cir_${input1}_${input2}_power
-    lambda: return id(cir${input1}).state + id(cir${input2}).state;
+    lambda: return id(raw_cir${input1}_power).state + id(raw_cir${input2}_power).state;
     device_class: power
     state_class: measurement
     unit_of_measurement: "W"
 
   - platform: copy
     source_id: cir_${input1}_${input2}_power
-    name: "${name} Power"
+    name: "Power"
     filters: *throttle_avg
+    device_id: cir_${input1}_${input2}
 
   - platform: total_daily_energy
-    name:  "${name} Daily Energy"
+    name:  "Daily Energy"
     power_id:  cir_${input1}_${input2}_power
     accuracy_decimals: 0
     restore: false
+    device_id: cir_${input1}_${input2}
     filters: *throttle_time
